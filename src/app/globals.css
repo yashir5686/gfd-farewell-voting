@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-obsidian: #080809;
+  --color-atelier: #111114;
+  --color-velvet: #18181d;
+  --color-gold: #d4af6a;
+  --color-gold-light: #edd6a4;
+  --color-gold-deep: #9c793b;
+  --color-ivory: #f7f3ea;
+  --color-stone: #a39c8e;
+  --color-stone-dim: #6f695f;
+  --color-emerald-live: #4ade80;
+  --color-rose-alert: #f87171;
+  --color-amber-warn: #f5b759;
+
+  --font-serif: var(--font-cormorant), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #080809;
+    color: #f7f3ea;
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #080809;
+    color: #f7f3ea;
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+    min-height: 100dvh;
+  }
+
+  ::selection {
+    background-color: rgba(212, 175, 106, 0.32);
+    color: #f7f3ea;
+  }
+}
+
+/* Subtle fixed film grain — never placed on scrolling containers */
+.gfd-grain-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 200px 200px;
+}
+
+/* Couture radial ambient lighting */
+.gfd-runway-glow {
+  background-image:
+    radial-gradient(ellipse 68% 42% at 50% -10%, rgba(212, 175, 106, 0.16), transparent 72%),
+    radial-gradient(ellipse 50% 34% at 88% 22%, rgba(237, 214, 164, 0.05), transparent 65%),
+    radial-gradient(ellipse 46% 36% at 12% 76%, rgba(156, 121, 60, 0.08), transparent 68%);
+}
+
+/* Gold shimmer text treatment */
+.gfd-gold-text {
+  background: linear-gradient(125deg, #f3e2bb 0%, #d4af6a 44%, #a88240 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Double-Bezel (Doppelrand) utility classes */
+.gfd-bezel {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 6px;
+  border-radius: 1.75rem;
+}
+
+.gfd-bezel-gold {
+  background: linear-gradient(145deg, rgba(212, 175, 106, 0.14), rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(212, 175, 106, 0.34);
+  padding: 6px;
+  border-radius: 1.75rem;
+}
+
+.gfd-bezel-inner {
+  background: #101013;
+  border-radius: calc(1.75rem - 6px);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.07);
+}
+
+.gfd-hairline-divider {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(212, 175, 106, 0.36) 50%,
+    transparent 100%
+  );
+}
+
+/* Safe area padding for iOS bottom trays */
+.pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
