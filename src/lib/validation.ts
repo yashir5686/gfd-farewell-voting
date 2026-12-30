@@ -1,10 +1,17 @@
 import { z } from "zod";
 
-export const uuidSchema = z.string().uuid("Invalid identifier format.");
+// Accepts both UUIDs and Firestore auto-generated alphanumeric document IDs
+export const entityIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9_-]{4,128}$/, "Invalid identifier format.");
+
+// Alias kept for clarity across routes
+export const uuidSchema = entityIdSchema;
 
 export const voteSubmissionSchema = z.object({
   contestantIds: z
-    .array(uuidSchema)
+    .array(entityIdSchema)
     .min(1, "Please select contestants before submitting.")
     .max(10, "Too many contestants selected."),
   deviceToken: z.string().max(300).optional().nullable(),
@@ -17,8 +24,7 @@ export const identifyVoterSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  email: z.string().trim().email("Please enter a valid email address.").max(180),
-  password: z.string().min(1, "Password is required.").max(200),
+  idToken: z.string().min(20, "Valid Firebase authentication token is required.").max(8192),
 });
 
 export const contestantCreateSchema = z.object({

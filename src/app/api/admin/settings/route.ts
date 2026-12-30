@@ -4,7 +4,6 @@ import { getDb } from "@/lib/db";
 import { getPublicSiteUrl, getSecuritySecrets } from "@/lib/env";
 import { extractClientIp, hashIpAddress } from "@/lib/crypto";
 import { eventSettingsUpdateSchema, isSafeAssetUrl } from "@/lib/validation";
-import { removeStoredImage } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -44,20 +43,15 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (parsed.data.logo_url !== undefined && !isSafeAssetUrl(parsed.data.logo_url)) {
-      return NextResponse.json({ error: "Invalid logo URL." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Logo URL must start with https://, http://, or /." },
+        { status: 400 }
+      );
     }
 
     const db = await getDb();
     const prev = await db.getEventSettings();
     const updated = await db.updateEventSettings(parsed.data, auth.admin.id);
-
-    if (
-      parsed.data.logo_storage_path !== undefined &&
-      prev.logo_storage_path &&
-      prev.logo_storage_path !== parsed.data.logo_storage_path
-    ) {
-      await removeStoredImage(prev.logo_storage_path);
-    }
 
     const secrets = getSecuritySecrets();
     await db.appendAuditLog({

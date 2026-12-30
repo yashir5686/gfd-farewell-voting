@@ -3,7 +3,6 @@ import { requireAdminApi } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getSecuritySecrets } from "@/lib/env";
 import { extractClientIp, hashIpAddress } from "@/lib/crypto";
-import { removeStoredImage } from "@/lib/storage";
 import {
   contestantUpdateSchema,
   isSafeAssetUrl,
@@ -35,7 +34,10 @@ export async function PATCH(
     }
 
     if (parsed.data.photo_url !== undefined && !isSafeAssetUrl(parsed.data.photo_url)) {
-      return NextResponse.json({ error: "Invalid photo URL." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Photo URL must start with https://, http://, or /." },
+        { status: 400 }
+      );
     }
 
     const db = await getDb();
@@ -45,15 +47,6 @@ export async function PATCH(
     }
 
     const updated = await db.updateContestant(id, parsed.data);
-
-    // Clean up replaced storage photo if changed
-    if (
-      parsed.data.photo_storage_path !== undefined &&
-      existing.photo_storage_path &&
-      existing.photo_storage_path !== parsed.data.photo_storage_path
-    ) {
-      await removeStoredImage(existing.photo_storage_path);
-    }
 
     const secrets = getSecuritySecrets();
     await db.appendAuditLog({
@@ -125,9 +118,6 @@ export async function DELETE(
     }
 
     await db.deleteContestant(id);
-    if (existing.photo_storage_path) {
-      await removeStoredImage(existing.photo_storage_path);
-    }
 
     const secrets = getSecuritySecrets();
     await db.appendAuditLog({

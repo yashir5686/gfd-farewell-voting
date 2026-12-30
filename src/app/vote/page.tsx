@@ -18,6 +18,7 @@ import { persistDeviceToken, persistReceiptLocally } from "@/lib/client-voter";
 import { PublicHeader } from "@/components/PublicHeader";
 import { CountdownClock } from "@/components/CountdownClock";
 import { BrandButton } from "@/components/BrandButton";
+import { ContestantImage } from "@/components/ContestantImage";
 
 export default function VotePage() {
   const {
@@ -366,25 +367,15 @@ export default function VotePage() {
                       >
                         <div className="gfd-bezel-inner overflow-hidden h-full flex flex-col">
                           <div className="relative aspect-[3/4] w-full bg-velvet overflow-hidden">
-                            {c.photo_url ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={c.photo_url}
-                                alt={c.name}
-                                className={`h-full w-full object-cover object-top transition-transform duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                                  isSelected ? "scale-[1.03]" : "scale-100"
-                                }`}
-                              />
-                            ) : (
-                              <div className="h-full w-full flex flex-col items-center justify-center bg-gradient-to-b from-velvet to-obsidian text-gold/55">
-                                <span className="font-serif text-6xl">
-                                  {c.name.slice(0, 1).toUpperCase()}
-                                </span>
-                                <span className="mt-2 text-[10px] uppercase tracking-[0.22em] text-stone-dim">
-                                  Runway Entry
-                                </span>
-                              </div>
-                            )}
+                            <ContestantImage
+                              src={c.photo_url}
+                              alt={c.name}
+                              fallbackLabel="Runway Entry"
+                              fallbackSizeClass="text-6xl"
+                              className={`h-full w-full object-cover object-top transition-transform duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+                                isSelected ? "scale-[1.03]" : "scale-100"
+                              }`}
+                            />
 
                             {/* Selection badge overlay */}
                             <div className="absolute top-3 right-3">
@@ -516,18 +507,11 @@ export default function VotePage() {
                       className="flex items-center gap-3.5 rounded-2xl bg-white/[0.03] ring-1 ring-white/10 p-2.5"
                     >
                       <div className="h-12 w-12 rounded-xl overflow-hidden bg-velvet shrink-0">
-                        {c.photo_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={c.photo_url}
-                            alt={c.name}
-                            className="h-full w-full object-cover object-top"
-                          />
-                        ) : (
-                          <div className="h-full w-full flex items-center justify-center font-serif text-xl text-gold/70">
-                            {c.name.slice(0, 1)}
-                          </div>
-                        )}
+                        <ContestantImage
+                          src={c.photo_url}
+                          alt={c.name}
+                          fallbackSizeClass="text-xl"
+                        />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="font-serif text-xl text-ivory truncate">{c.name}</p>

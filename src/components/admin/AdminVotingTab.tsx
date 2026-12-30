@@ -263,7 +263,7 @@ export function AdminVotingTab({
                 </button>
               </div>
               <p className="text-[11px] text-stone-dim">
-                Default: 5 minutes. Controlled strictly by backend PostgreSQL server clock.
+                Default: 5 minutes. Controlled strictly by backend server clock &amp; Firestore transactions.
               </p>
             </div>
 

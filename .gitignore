@@ -10,16 +10,20 @@
 # Production
 /build
 
-# Local data & uploads (never commit live event data or secrets)
-/.local-data/
-/public/uploads/
-
-# Env files
+# Secrets & Firebase local artifacts (NEVER commit!)
 .env
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
+serviceAccountKey*.json
+*-firebase-adminsdk-*.json
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+pubsub-debug.log
+/.firebase/
+/.local-data/
 
 # Logs & misc
 npm-debug.log*

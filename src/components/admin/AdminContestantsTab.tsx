@@ -7,14 +7,15 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  Link2,
   Loader2,
   Plus,
   Trash2,
-  Upload,
   X,
 } from "lucide-react";
 import type { Contestant } from "@/lib/types";
 import { BrandButton } from "@/components/BrandButton";
+import { ContestantImage } from "@/components/ContestantImage";
 
 interface AdminContestantRow extends Contestant {
   voteCount: number;
@@ -37,9 +38,8 @@ export function AdminContestantsTab({ onDataChanged }: AdminContestantsTabProps)
   const [subtitle, setSubtitle] = useState("");
   const [bio, setBio] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
-  const [photoStoragePath, setPhotoStoragePath] = useState<string | null>(null);
+  const [previewFailedFor, setPreviewFailedFor] = useState<string | null>(null);
   const [isActive, setIsActive] = useState(true);
-  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const fetchContestants = async () => {
@@ -92,7 +92,7 @@ export function AdminContestantsTab({ onDataChanged }: AdminContestantsTabProps)
     setSubtitle("");
     setBio("");
     setPhotoUrl("");
-    setPhotoStoragePath(null);
+    setPreviewFailedFor(null);
     setIsActive(true);
     setError(null);
     setFormOpen(true);
@@ -104,37 +104,10 @@ export function AdminContestantsTab({ onDataChanged }: AdminContestantsTabProps)
     setSubtitle(row.subtitle || "");
     setBio(row.bio || "");
     setPhotoUrl(row.photo_url || "");
-    setPhotoStoragePath(row.photo_storage_path || null);
+    setPreviewFailedFor(null);
     setIsActive(row.is_active);
     setError(null);
     setFormOpen(true);
-  };
-
-  const handlePhotoUpload = async (file: File | null) => {
-    if (!file) return;
-    setUploading(true);
-    setError(null);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("purpose", "contestant");
-      const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        url?: string;
-        storagePath?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.ok || !data.url) {
-        throw new Error(data.error || "Image upload failed.");
-      }
-      setPhotoUrl(data.url);
-      setPhotoStoragePath(data.storagePath || null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed.");
-    } finally {
-      setUploading(false);
-    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -142,13 +115,23 @@ export function AdminContestantsTab({ onDataChanged }: AdminContestantsTabProps)
     setSaving(true);
     setError(null);
     setNotice(null);
+    const trimmedPhoto = photoUrl.trim();
+    if (
+      trimmedPhoto &&
+      !/^https?:\/\//i.test(trimmedPhoto) &&
+      !(trimmedPhoto.startsWith("/") && !trimmedPhoto.startsWith("//"))
+    ) {
+      setError("Photo URL must start with https://, http://, or /.");
+      setSaving(false);
+      return;
+    }
     try {
       const payload = {
         name: name.trim(),
         subtitle: subtitle.trim() || null,
         bio: bio.trim() || null,
-        photo_url: photoUrl.trim() || null,
-        photo_storage_path: photoStoragePath,
+        photo_url: trimmedPhoto || null,
+        photo_storage_path: null,
         is_active: isActive,
       };
       const res = await fetch(
@@ -290,18 +273,11 @@ export function AdminContestantsTab({ onDataChanged }: AdminContestantsTabProps)
                     {idx + 1}
                   </span>
                   <div className="h-16 w-12 rounded-xl overflow-hidden bg-velvet shrink-0 ring-1 ring-white/10">
-                    {c.photo_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={c.photo_url}
-                        alt={c.name}
-                        className="h-full w-full object-cover object-top"
-                      />
-                    ) : (
-                      <div className="h-full w-full flex items-center justify-center font-serif text-xl text-gold/60">
-                        {c.name.slice(0, 1)}
-                      </div>
-                    )}
+                    <ContestantImage
+                      src={c.photo_url}
+                      alt={c.name}
+                      fallbackSizeClass="text-xl"
+                    />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -407,38 +383,66 @@ export function AdminContestantsTab({ onDataChanged }: AdminContestantsTabProps)
                 </button>
               </div>
 
-              <div className="flex items-center gap-4">
+              <div className="flex items-start gap-4">
                 <div className="h-24 w-18 rounded-xl overflow-hidden bg-velvet ring-1 ring-white/15 shrink-0">
-                  {photoUrl ? (
+                  {photoUrl.trim() && previewFailedFor !== photoUrl.trim() ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={photoUrl}
-                      alt="Preview"
+                      src={photoUrl.trim()}
+                      alt="Contestant preview"
+                      referrerPolicy="no-referrer"
+                      onError={() => setPreviewFailedFor(photoUrl.trim())}
                       className="h-full w-full object-cover object-top"
                     />
                   ) : (
-                    <div className="h-full w-full flex items-center justify-center text-[10px] uppercase tracking-widest text-stone-dim">
-                      Photo
+                    <div className="h-full w-full flex items-center justify-center text-[10px] uppercase tracking-widest text-stone-dim px-1 text-center">
+                      {photoUrl.trim() && previewFailedFor === photoUrl.trim()
+                        ? "Failed"
+                        : "Preview"}
                     </div>
                   )}
                 </div>
-                <div className="space-y-2 flex-1">
-                  <label className="inline-flex items-center gap-2 rounded-full bg-gold/15 ring-1 ring-gold/40 px-4 py-2 text-xs text-gold-light hover:bg-gold/25 cursor-pointer">
-                    {uploading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Upload className="h-3.5 w-3.5" />
-                    )}
-                    {uploading ? "Uploading..." : "Upload Portrait"}
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      className="hidden"
-                      onChange={(e) => void handlePhotoUpload(e.target.files?.[0] || null)}
-                    />
+                <div className="space-y-1.5 flex-1 min-w-0">
+                  <label
+                    htmlFor="contestant-photo-url"
+                    className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-stone"
+                  >
+                    <Link2 className="h-3.5 w-3.5 text-gold" />
+                    Image Web URL (optional)
                   </label>
-                  <p className="text-[11px] text-stone-dim">
-                    PNG, JPEG, or WebP up to 5 MB. Auto-optimized for mobile 3:4 cards.
+                  <div className="flex gap-2">
+                    <input
+                      id="contestant-photo-url"
+                      type="url"
+                      value={photoUrl}
+                      onChange={(e) => {
+                        setPhotoUrl(e.target.value);
+                        setPreviewFailedFor(null);
+                      }}
+                      placeholder="https://example.com/contestant.jpg"
+                      className="w-full rounded-xl bg-velvet px-3.5 py-2.5 text-xs font-mono text-ivory ring-1 ring-white/10 focus:ring-gold/55 focus:outline-none"
+                    />
+                    {photoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhotoUrl("");
+                          setPreviewFailedFor(null);
+                        }}
+                        className="rounded-xl bg-white/[0.05] px-3 text-[10px] uppercase tracking-[0.14em] text-stone hover:text-ivory cursor-pointer shrink-0"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-stone-dim leading-snug">
+                    {photoUrl.trim() && previewFailedFor === photoUrl.trim() ? (
+                      <span className="text-rose-alert">
+                        Could not preview this URL. Use a direct public image link (.jpg, .png, .webp).
+                      </span>
+                    ) : (
+                      "Paste a direct public image link (e.g., Imgur, Postimages, Cloudinary, or HTTPS web URL). Stored in Firestore — no Blaze plan needed."
+                    )}
                   </p>
                 </div>
               </div>
@@ -501,7 +505,7 @@ export function AdminContestantsTab({ onDataChanged }: AdminContestantsTabProps)
                 >
                   Cancel
                 </button>
-                <BrandButton type="submit" disabled={saving || uploading}>
+                <BrandButton type="submit" disabled={saving}>
                   {saving ? "Saving..." : editing ? "Save Changes" : "Add Contestant"}
                 </BrandButton>
               </div>

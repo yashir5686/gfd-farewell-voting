@@ -215,8 +215,8 @@ export function AdminOverviewTab({
               <strong className="text-ivory">persistent localStorage/IndexedDB device tokens</strong>,{" "}
               <strong className="text-ivory">browser fingerprint signals</strong>,{" "}
               <strong className="text-ivory">hashed IP velocity tracking</strong>,{" "}
-              <strong className="text-ivory">database transactions</strong>, and{" "}
-              <strong className="text-ivory">unique SQL constraints</strong>.
+              <strong className="text-ivory">Firestore ACID transactions</strong>, and{" "}
+              <strong className="text-ivory">deterministic document-ID locks</strong>.
             </p>
             <div className="rounded-xl bg-white/[0.03] ring-1 ring-white/10 p-3.5 text-[11px] text-stone space-y-2 leading-relaxed">
               <p className="flex items-start gap-2">

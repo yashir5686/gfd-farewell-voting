@@ -113,7 +113,7 @@ export interface PublicResultItem {
 
 export interface PublicStateResponse {
   configured: boolean;
-  mode: "supabase" | "local_pg" | "unconfigured";
+  mode: "firebase" | "unconfigured";
   serverNow: string;
   serverNowMs: number;
   settings: {
@@ -147,8 +147,15 @@ export interface PublicStateResponse {
   };
   realtime: {
     enabled: boolean;
-    supabaseUrl?: string;
-    supabaseAnonKey?: string;
+    firebase?: {
+      apiKey: string;
+      authDomain: string;
+      projectId: string;
+      storageBucket: string;
+      messagingSenderId: string;
+      appId: string;
+      useEmulator?: boolean;
+    };
   };
 }
 

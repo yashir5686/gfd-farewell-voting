@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Double-check unique contestant IDs server-side (also enforced inside PostgreSQL RPC + UNIQUE constraint)
+    // Double-check unique contestant IDs server-side (also enforced inside Firestore transaction)
     const uniqueIds = new Set(parsed.data.contestantIds);
     if (uniqueIds.size !== parsed.data.contestantIds.length) {
       return NextResponse.json(

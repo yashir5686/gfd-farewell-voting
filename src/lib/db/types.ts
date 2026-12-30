@@ -72,7 +72,7 @@ export interface OfficialResultUpdateItem {
 }
 
 export interface DatabaseAdapter {
-  mode: "supabase" | "local_pg";
+  mode: "firebase";
 
   getServerNow(): Promise<string>;
   closeExpiredSessions(): Promise<number>;
@@ -81,7 +81,6 @@ export interface DatabaseAdapter {
 
   getAdminById(id: string): Promise<AdminUser | null>;
   getAdminByEmail(email: string): Promise<AdminUser | null>;
-  upsertLocalAdmin?(id: string, email: string, fullName: string): Promise<AdminUser>;
 
   getEventSettings(): Promise<EventSettings>;
   updateEventSettings(
@@ -132,7 +131,13 @@ export interface DatabaseAdapter {
     adminEmail: string,
     reason: string,
     ipHash: string | null
-  ): Promise<{ ok: boolean; ballotsDeleted?: number; votesDeleted?: number; votersDeleted?: number; message?: string }>;
+  ): Promise<{
+    ok: boolean;
+    ballotsDeleted?: number;
+    votesDeleted?: number;
+    votersDeleted?: number;
+    message?: string;
+  }>;
 
   listContestants(activeOnly?: boolean): Promise<Contestant[]>;
   getContestantById(id: string): Promise<Contestant | null>;
@@ -209,7 +214,11 @@ export interface DatabaseAdapter {
     ipHashesRetained: number;
   }>;
   getRecentBallots(sessionId: string, limit?: number): Promise<BallotActivityRow[]>;
-  getVoteAttempts(sessionId: string, limit?: number, suspiciousOnly?: boolean): Promise<VoteAttemptRow[]>;
+  getVoteAttempts(
+    sessionId: string,
+    limit?: number,
+    suspiciousOnly?: boolean
+  ): Promise<VoteAttemptRow[]>;
   getAllBallotsForExport(sessionId: string): Promise<BallotActivityRow[]>;
 
   appendAuditLog(input: AuditLogInput): Promise<void>;

@@ -17,16 +17,33 @@ export default async function AdminPage() {
             <p className="text-[10px] uppercase tracking-[0.26em] text-gold font-medium">
               Setup Required
             </p>
-            <h1 className="font-serif text-4xl text-ivory">Connect Your Database</h1>
+            <h1 className="font-serif text-4xl text-ivory">Connect Firebase</h1>
             <p className="text-sm text-stone leading-relaxed">
-              No Supabase credentials were detected in the environment. To launch the Ghori
-              Fashion Designer voting platform in production:
+              No Firebase credentials were detected in the environment. To launch the Ghori
+              Fashion Designer voting platform:
             </p>
             <ol className="list-decimal list-inside space-y-2 text-xs text-ivory/85 leading-relaxed">
-              <li>Create a Supabase project and run <code className="font-mono text-gold-light">supabase/migrations/0001_initial_schema.sql</code>.</li>
-              <li>Create your admin user in Supabase Auth and insert their UUID/email into <code className="font-mono text-gold-light">admin_users</code>.</li>
-              <li>Copy <code className="font-mono text-gold-light">.env.example</code> to <code className="font-mono text-gold-light">.env.local</code> and fill in the keys.</li>
-              <li>Restart the server and sign in at <code className="font-mono text-gold-light">/admin/login</code>.</li>
+              <li>
+                Create a free Firebase project (Spark plan works!) and enable{" "}
+                <strong>Cloud Firestore</strong> and{" "}
+                <strong>Authentication (Email/Password)</strong>. No Firebase Storage or Blaze
+                upgrade is needed — contestant &amp; logo images use direct web URLs stored in
+                Firestore.
+              </li>
+              <li>
+                Deploy <code className="font-mono text-gold-light">firestore.rules</code> and{" "}
+                <code className="font-mono text-gold-light">firestore.indexes.json</code>.
+              </li>
+              <li>
+                Copy <code className="font-mono text-gold-light">.env.example</code> to{" "}
+                <code className="font-mono text-gold-light">.env.local</code> and fill in your
+                Firebase Web SDK + Service Account keys.
+              </li>
+              <li>
+                Run <code className="font-mono text-gold-light">scripts/bootstrap-admin.ts</code>{" "}
+                to create your admin account, then sign in at{" "}
+                <code className="font-mono text-gold-light">/admin/login</code>.
+              </li>
             </ol>
             <div className="pt-2 flex gap-4">
               <Link

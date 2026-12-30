@@ -17,6 +17,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { StatusPill } from "@/components/StatusPill";
 import { CountdownClock } from "@/components/CountdownClock";
 import { BrandButton } from "@/components/BrandButton";
+import { ContestantImage } from "@/components/ContestantImage";
 
 export default function LandingPage() {
   const { state, loading, remainingMs, localReceipt } = useLiveVotingState();
@@ -107,7 +108,7 @@ export default function LandingPage() {
                       Backend Setup Required
                     </p>
                     <p className="text-xs text-stone leading-relaxed">
-                      Connect your Supabase database credentials in{" "}
+                      Connect your Firebase credentials in{" "}
                       <code className="font-mono text-gold-light">.env.local</code> to activate live voting.
                     </p>
                     <Link
@@ -291,24 +292,12 @@ export default function LandingPage() {
                   >
                     <div className="gfd-bezel-inner overflow-hidden h-full flex flex-col">
                       <div className="aspect-[3/4] w-full bg-velvet overflow-hidden relative">
-                        {c.photo_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={c.photo_url}
-                            alt={c.name}
-                            className="h-full w-full object-cover object-top"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div className="h-full w-full flex flex-col items-center justify-center bg-gradient-to-b from-velvet to-obsidian text-gold/55">
-                            <span className="font-serif text-4xl">
-                              {c.name.slice(0, 1).toUpperCase()}
-                            </span>
-                            <span className="mt-2 text-[9px] uppercase tracking-[0.22em] text-stone-dim">
-                              GFD Entry
-                            </span>
-                          </div>
-                        )}
+                        <ContestantImage
+                          src={c.photo_url}
+                          alt={c.name}
+                          fallbackLabel="GFD Entry"
+                          fallbackSizeClass="text-4xl"
+                        />
                       </div>
                       <div className="p-3.5 sm:p-4">
                         <p className="font-serif text-lg sm:text-xl text-ivory leading-tight truncate">

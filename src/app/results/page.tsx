@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Award, Clock, Crown, Loader2, Sparkles } from "lucide-react";
-import { createClient } from "@supabase/supabase-js";
+import { doc, onSnapshot } from "firebase/firestore";
+import { getFirebaseClientRealtime } from "@/lib/firebase/client";
 import type { PublicResultItem } from "@/lib/types";
 import { PublicHeader } from "@/components/PublicHeader";
 import { BrandButton } from "@/components/BrandButton";
+import { ContestantImage } from "@/components/ContestantImage";
 import { useLiveVotingState } from "@/hooks/useLiveVotingState";
 
 interface ResultsApiPayload {
@@ -45,25 +47,25 @@ export default function ResultsPage() {
     return () => window.clearInterval(interval);
   }, [loadResults]);
 
-  // Refetch immediately whenever public state flips resultsStatus to published
+  // Refetch immediately whenever public state flips resultsStatus to published via Firestore Realtime
   const rtEnabled = state?.realtime?.enabled;
-  const rtUrl = state?.realtime?.supabaseUrl;
-  const rtAnon = state?.realtime?.supabaseAnonKey;
+  const rtFirebase = state?.realtime?.firebase;
+  const rtProjectId = rtFirebase?.projectId;
   useEffect(() => {
-    if (!rtEnabled || !rtUrl || !rtAnon) return;
-    const supabase = createClient(rtUrl, rtAnon);
-    const channel = supabase
-      .channel("gfd-results-sync")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "voting_sessions" },
-        () => void loadResults()
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [rtEnabled, rtUrl, rtAnon, loadResults]);
+    if (!rtEnabled || !rtFirebase || !rtProjectId) return;
+    try {
+      const db = getFirebaseClientRealtime(rtFirebase);
+      const unsub = onSnapshot(
+        doc(db, "voting_sessions", "current"),
+        () => void loadResults(),
+        () => undefined
+      );
+      return () => unsub();
+    } catch {
+      return undefined;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rtEnabled, rtProjectId, loadResults]);
 
   useEffect(() => {
     if (state?.session.resultsStatus) {
@@ -231,18 +233,11 @@ export default function ResultsPage() {
                             #{item.official_rank}
                           </span>
                           <div className="h-12 w-12 rounded-xl overflow-hidden bg-velvet shrink-0">
-                            {item.photo_url ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={item.photo_url}
-                                alt={item.name}
-                                className="h-full w-full object-cover object-top"
-                              />
-                            ) : (
-                              <div className="h-full w-full flex items-center justify-center font-serif text-lg text-gold/60">
-                                {item.name.slice(0, 1)}
-                              </div>
-                            )}
+                            <ContestantImage
+                              src={item.photo_url}
+                              alt={item.name}
+                              fallbackSizeClass="text-lg"
+                            />
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="font-serif text-xl text-ivory truncate">{item.name}</p>
@@ -293,18 +288,12 @@ function PodiumCard({
     <div className={isGold ? "gfd-bezel-gold shadow-[0_24px_70px_rgba(212,175,106,0.18)]" : "gfd-bezel"}>
       <div className="gfd-bezel-inner overflow-hidden text-center">
         <div className={`relative w-full bg-velvet overflow-hidden ${isGold ? "aspect-[3/4]" : "aspect-[4/5]"}`}>
-          {item.photo_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={item.photo_url}
-              alt={item.name}
-              className="h-full w-full object-cover object-top"
-            />
-          ) : (
-            <div className="h-full w-full flex flex-col items-center justify-center bg-gradient-to-b from-velvet to-obsidian text-gold/60">
-              <span className="font-serif text-7xl">{item.name.slice(0, 1).toUpperCase()}</span>
-            </div>
-          )}
+          <ContestantImage
+            src={item.photo_url}
+            alt={item.name}
+            fallbackSizeClass="text-7xl"
+            loading="eager"
+          />
           <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-obsidian via-obsidian/55 to-transparent" />
           <div className="absolute top-3.5 left-3.5">
             <span

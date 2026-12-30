@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { AlertCircle, Lock, ArrowLeft } from "lucide-react";
+import { signInWithEmailAndPassword, signOut } from "firebase/auth";
+import { AlertCircle, ArrowLeft, Lock } from "lucide-react";
+import { getFirebaseClientFromEnv } from "@/lib/firebase/client";
 import { BrandLogo } from "@/components/BrandLogo";
 import { BrandButton } from "@/components/BrandButton";
 
@@ -19,20 +21,47 @@ export default function AdminLoginPage() {
     setError(null);
     setLoading(true);
     try {
+      const firebase = getFirebaseClientFromEnv();
+      if (!firebase) {
+        setError(
+          "Firebase client environment variables are not configured yet. See SETUP.md."
+        );
+        return;
+      }
+
+      const cred = await signInWithEmailAndPassword(firebase.auth, email.trim(), password);
+      const idToken = await cred.user.getIdToken(true);
+
       const res = await fetch("/api/admin/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ idToken }),
       });
       const data = (await res.json()) as { ok?: boolean; error?: string };
+
+      // Clear client auth state immediately; server manages the HttpOnly session cookie
+      await signOut(firebase.auth).catch(() => undefined);
+
       if (!res.ok || !data.ok) {
         setError(data.error || "Sign-in failed.");
         return;
       }
+
       router.push("/admin");
       router.refresh();
-    } catch {
-      setError("Network error while signing in.");
+    } catch (err) {
+      const code = (err as { code?: string })?.code || "";
+      if (
+        code === "auth/invalid-credential" ||
+        code === "auth/wrong-password" ||
+        code === "auth/user-not-found"
+      ) {
+        setError("Invalid email or password.");
+      } else if (code === "auth/too-many-requests") {
+        setError("Too many failed attempts. Please wait a few minutes and try again.");
+      } else {
+        setError("Unable to sign in right now. Verify your Firebase credentials.");
+      }
     } finally {
       setLoading(false);
     }
@@ -104,7 +133,7 @@ export default function AdminLoginPage() {
 
             <div className="flex items-center justify-center gap-2 pt-2 text-[11px] text-stone-dim">
               <Lock className="h-3.5 w-3.5" strokeWidth={1.4} />
-              <span>Protected server-verified administrator access</span>
+              <span>Protected Firebase Auth + server session cookie</span>
             </div>
           </form>
         </div>

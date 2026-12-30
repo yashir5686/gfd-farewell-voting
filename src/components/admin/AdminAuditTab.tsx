@@ -32,7 +32,8 @@ export function AdminAuditTab() {
         </p>
         <h2 className="font-serif text-3xl text-ivory">Administrative Audit Log</h2>
         <p className="text-xs text-stone mt-1">
-          Protected by PostgreSQL immutability trigger — entries cannot be edited or deleted.
+          Append-only administrative trail protected by locked Firestore Security Rules and
+          server-only write endpoints.
         </p>
       </div>
 

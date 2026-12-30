@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, BackendNotConfiguredError } from "@/lib/db";
-import { getBackendMode, getIpRetentionHours, getSupabaseConfig } from "@/lib/env";
+import {
+  getBackendMode,
+  getFirebaseClientConfig,
+  getIpRetentionHours,
+} from "@/lib/env";
 import { attachVoterCookie, resolveVoterSignals } from "@/lib/voter";
 import type { PublicStateResponse } from "@/lib/types";
 
@@ -19,7 +23,7 @@ export async function GET(request: NextRequest) {
         brandName: "Ghori Fashion Designer",
         eventTitle: "Farewell Event & Fashion Show",
         welcomeMessage:
-          "Welcome to an evening of couture, craft, and celebration. The voting backend is awaiting database configuration.",
+          "Welcome to an evening of couture, craft, and celebration. The voting backend is awaiting Firebase configuration.",
         logoUrl: null,
         publicBaseUrl: null,
       },
@@ -71,14 +75,12 @@ export async function GET(request: NextRequest) {
 
     const signals = resolveVoterSignals(request);
 
-    // Rate limit excessive state polling? Generous limit so event crowds on shared Wi-Fi are never affected.
     const existingBallot = await db.getExistingVoterBallot(
       session.id,
       signals.cookieTokenHash,
       signals.deviceTokenHash
     );
 
-    // Keep voter identifier updated once session exists (non-blocking if DB busy)
     await db.upsertVoterIdentifier({
       sessionId: session.id,
       cookieTokenHash: signals.cookieTokenHash,
@@ -89,21 +91,11 @@ export async function GET(request: NextRequest) {
       ipRetentionHours: getIpRetentionHours(),
     });
 
-    const supabaseRealtime =
-      mode === "supabase"
-        ? (() => {
-            const cfg = getSupabaseConfig();
-            return {
-              enabled: true,
-              supabaseUrl: cfg.url,
-              supabaseAnonKey: cfg.anonKey,
-            };
-          })()
-        : { enabled: false };
+    const firebaseClient = getFirebaseClientConfig();
 
     const payload: PublicStateResponse = {
       configured: true,
-      mode,
+      mode: "firebase",
       serverNow: serverNowIso,
       serverNowMs,
       settings: {
@@ -142,7 +134,9 @@ export async function GET(request: NextRequest) {
         submittedAt: existingBallot.submittedAt,
         deviceToken: signals.deviceToken,
       },
-      realtime: supabaseRealtime,
+      realtime: firebaseClient
+        ? { enabled: true, firebase: firebaseClient }
+        : { enabled: false },
     };
 
     const res = NextResponse.json(payload, {

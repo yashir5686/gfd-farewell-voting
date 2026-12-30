@@ -16,19 +16,17 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.121.0",
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
     "framer-motion": "^15.0.3",
     "lucide-react": "^1.96.0",
     "next": "^16.5.3",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.4",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/qrcode": "^1.5.6",

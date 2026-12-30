@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
-import { createMemoryPgliteAdapter } from "../src/lib/db/pglite-adapter";
+import { createFirestoreAdapter } from "../src/lib/db/firestore-adapter";
+import { createInMemoryFirestore } from "./mock-firestore";
 import {
   createSignedToken,
   generateReceiptCode,
@@ -9,7 +9,7 @@ import {
   sha256Hex,
   verifySignedToken,
 } from "../src/lib/crypto";
-import { detectImageMime, escapeCsvCell } from "../src/lib/validation";
+import { detectImageMime, entityIdSchema, escapeCsvCell } from "../src/lib/validation";
 
 const SECRET = "test-secret-0123456789abcdef0123456789abcdef";
 
@@ -18,12 +18,16 @@ function logPass(name: string) {
 }
 
 async function main() {
-  console.log("\n=== GFD Farewell Voting Platform — Full PostgreSQL & Security Test Suite ===\n");
+  console.log("\n=== GFD Farewell Voting Platform — Firebase Firestore & Security Test Suite ===\n");
 
   // --- Crypto & Validation Unit Checks ---
   const signed = createSignedToken(SECRET);
   assert.ok(verifySignedToken(SECRET, signed), "Valid signed token must verify");
-  assert.equal(verifySignedToken(SECRET, signed.slice(0, -1) + (signed.endsWith("a") ? "b" : "a")), null, "Tampered token must fail");
+  assert.equal(
+    verifySignedToken(SECRET, signed.slice(0, -1) + (signed.endsWith("a") ? "b" : "a")),
+    null,
+    "Tampered token must fail"
+  );
   assert.equal(verifySignedToken("wrong-secret", signed), null, "Wrong secret must fail");
   logPass("HMAC signed voter/device token verification & tamper rejection");
 
@@ -40,17 +44,31 @@ async function main() {
   assert.equal(detectImageMime(evilSvg, true), null);
   logPass("Image magic-byte & SVG XSS validation");
 
-  // --- Real PostgreSQL Schema & RPC Tests (PGlite running 0001_initial_schema.sql) ---
-  const { adapter, db } = await createMemoryPgliteAdapter();
-  const admin = await adapter.upsertLocalAdmin!(
-    crypto.randomUUID(),
-    "admin@ghorifashion.test",
-    "GFD Test Admin"
-  );
-  assert.equal(admin.is_active, true);
-  logPass("PostgreSQL schema migration applied cleanly (0001_initial_schema.sql)");
+  assert.equal(entityIdSchema.safeParse("AbCdEf1234567890xyz").success, true);
+  assert.equal(entityIdSchema.safeParse("550e8400-e29b-41d4-a716-446655440000").success, true);
+  assert.equal(entityIdSchema.safeParse("../admin").success, false);
+  logPass("Firestore document ID & UUID validation blocks path traversal");
 
-  // 1. Contestant creation, edit, reorder, activate/deactivate
+  // --- Transactional Firestore Adapter Tests ---
+  const db = createInMemoryFirestore();
+  const adapter = createFirestoreAdapter(db);
+
+  // Seed admin user record directly in Firestore
+  const adminId = "admin-uid-test-001";
+  await db.collection("admin_users").doc(adminId).set({
+    id: adminId,
+    email: "admin@ghorifashion.test",
+    full_name: "GFD Test Admin",
+    role: "super_admin",
+    is_active: true,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  });
+  const admin = await adapter.getAdminById(adminId);
+  assert.equal(admin?.is_active, true);
+  logPass("Firestore admin allowlist lookup & initial session provisioning");
+
+  // 1. Contestant CRUD & reordering
   const c1 = await adapter.createContestant({
     name: "Contestant Alpha",
     subtitle: "Bridal Gold",
@@ -59,7 +77,7 @@ async function main() {
     photo_storage_path: null,
     display_order: 1,
     is_active: true,
-    created_by: admin.id,
+    created_by: adminId,
   });
   const c2 = await adapter.createContestant({
     name: "Contestant Beta",
@@ -69,7 +87,7 @@ async function main() {
     photo_storage_path: null,
     display_order: 2,
     is_active: true,
-    created_by: admin.id,
+    created_by: adminId,
   });
   const c3 = await adapter.createContestant({
     name: "Contestant Gamma",
@@ -79,7 +97,7 @@ async function main() {
     photo_storage_path: null,
     display_order: 3,
     is_active: true,
-    created_by: admin.id,
+    created_by: adminId,
   });
   const c4 = await adapter.createContestant({
     name: "Contestant Delta",
@@ -89,12 +107,12 @@ async function main() {
     photo_storage_path: null,
     display_order: 4,
     is_active: false,
-    created_by: admin.id,
+    created_by: adminId,
   });
   await adapter.updateContestant(c2.id, { subtitle: "Updated Midnight Velvet" });
   const reordered = await adapter.reorderContestants([c3.id, c1.id, c2.id, c4.id]);
   assert.equal(reordered[0].id, c3.id);
-  logPass("Contestant CRUD & reordering");
+  logPass("Contestant CRUD & batch reordering");
 
   // 2. Reject ballot before voting starts
   const session0 = await adapter.getCurrentSession();
@@ -191,7 +209,7 @@ async function main() {
   assert.equal(inactiveVote.code, "INVALID_CONTESTANT");
   logPass("Rejects votes for inactive contestants");
 
-  // 8. Valid 2-vote ballot + duplicate cookie & duplicate device token blocking
+  // 8. Valid 2-vote ballot + duplicate cookie & cleared-cookie device_lock blocking
   const sharedWifiIp = hashIpAddress(SECRET, "203.0.113.10");
   const cookieA = sha256Hex("attendee-A-cookie");
   const deviceA = sha256Hex("attendee-A-device");
@@ -239,9 +257,9 @@ async function main() {
   });
   assert.equal(dupDevice.ok, false);
   assert.equal(dupDevice.code, "ALREADY_VOTED");
-  logPass("Valid 2-vote ballot accepted; repeat cookie & cleared-cookie device token blocked");
+  logPass("Valid 2-vote ballot accepted; repeat cookie & cleared-cookie device_lock blocked");
 
-  // 9. Shared Venue Wi-Fi: identical iPhone FP + IP + UA in balanced mode flags warning (not blocked)
+  // 9. Shared Wi-Fi identical phone allowed & flagged in balanced mode
   const samePhoneOtherGuest = await adapter.castBallotAtomic({
     sessionId: session.id,
     cookieTokenHash: sha256Hex("guest-B-cookie"),
@@ -257,7 +275,7 @@ async function main() {
   assert.ok(samePhoneOtherGuest.riskFlags?.includes("shared_fingerprint_ip_ua"));
   logPass("Shared Wi-Fi identical phone allowed & flagged in balanced mode");
 
-  // Strict fingerprint mode test
+  // Strict fingerprint mode blocks matching FP+IP+UA
   await adapter.updateSession(session.id, { strict_fingerprint_mode: true });
   const strictBlocked = await adapter.castBallotAtomic({
     sessionId: session.id,
@@ -293,11 +311,9 @@ async function main() {
       })
     )
   );
-  const raceSuccesses = raceResults.filter((r) => r.ok);
-  const raceRejected = raceResults.filter((r) => !r.ok && r.code === "ALREADY_VOTED");
-  assert.equal(raceSuccesses.length, 1, "Exactly 1 concurrent duplicate ballot may succeed");
-  assert.equal(raceRejected.length, 9, "All 9 concurrent duplicates must be rejected");
-  logPass("Concurrency test: 10 simultaneous duplicate ballots -> 1 accepted, 9 blocked");
+  assert.equal(raceResults.filter((r) => r.ok).length, 1);
+  assert.equal(raceResults.filter((r) => !r.ok && r.code === "ALREADY_VOTED").length, 9);
+  logPass("Transactional race test: 10 simultaneous duplicate ballots -> 1 accepted, 9 blocked");
 
   // 11. Simulate 20 concurrent distinct attendees on shared venue Wi-Fi
   const simResults = await Promise.all(
@@ -316,38 +332,18 @@ async function main() {
     )
   );
   assert.equal(simResults.filter((r) => r.ok).length, 20);
-  // Expected totals:
-  // Prior: okA (c1,c2) + samePhoneOtherGuest (c1,c2,c3) + race (c1,c2,c3) => c1:3, c2:3, c3:2
-  // Sim 20: 10 even [c1,c2,c3], 10 odd [c1,c3] => c1:+20 (23), c2:+10 (13), c3:+20 (22)
   const actualTotals = await adapter.getActualVoteTotals(session.id);
   const byId = new Map(actualTotals.map((t) => [t.contestant_id, t.actual_votes]));
   assert.equal(byId.get(c1.id), 23);
   assert.equal(byId.get(c2.id), 13);
   assert.equal(byId.get(c3.id), 22);
   assert.equal(byId.get(c4.id), 0);
-  logPass("20 concurrent distinct attendees on shared Wi-Fi -> exact vote totals verified (23/13/22/0)");
+  logPass("20 concurrent distinct attendees on shared Wi-Fi -> exact vote totals (23/13/22/0)");
 
-  // 12. Immutability triggers block silent tampering of votes, ballots, and audit logs
-  await adapter.appendAuditLog({
-    adminId: admin.id,
-    adminEmail: admin.email,
-    action: "test.entry",
-    entityType: "system",
+  // 12. Voting timer expiration + late submission rejection + results stay hidden
+  await db.collection("voting_sessions").doc("current").update({
+    ends_at: new Date(Date.now() - 2000).toISOString(),
   });
-  await assert.rejects(() => db.query("UPDATE votes SET contestant_id = $1", [c4.id]));
-  await assert.rejects(() => db.query("DELETE FROM votes"));
-  await assert.rejects(() => db.query("UPDATE ballots SET vote_count = 99"));
-  await assert.rejects(() => db.query("DELETE FROM audit_logs"));
-  logPass("PostgreSQL immutability triggers block tampering with votes, ballots, and audit_logs");
-
-  // 13. Contestant FK deletion restriction
-  await assert.rejects(() => adapter.deleteContestant(c1.id));
-  logPass("Database ON DELETE RESTRICT blocks deleting contestants with votes");
-
-  // 14. Voting timer expiration + late submission rejection + results stay hidden
-  await db.query("UPDATE voting_sessions SET ends_at = NOW() - INTERVAL '2 seconds' WHERE id = $1", [
-    session.id,
-  ]);
   const lateVote = await adapter.castBallotAtomic({
     sessionId: session.id,
     cookieTokenHash: sha256Hex("late-cookie"),
@@ -363,10 +359,10 @@ async function main() {
   assert.equal(lateVote.code, "VOTING_EXPIRED");
   const afterExpire = await adapter.getCurrentSession();
   assert.equal(afterExpire.status, "closed");
-  assert.equal(afterExpire.results_status, "hidden", "Results must NEVER auto-publish!");
+  assert.equal(afterExpire.results_status, "hidden");
   logPass("Expired timer auto-closes session, rejects late votes, and keeps results hidden");
 
-  // 15. Actual vs Official results override separation + duplicate official rank constraint
+  // 13. Actual vs Official results override separation + duplicate official rank blocked
   await adapter.replacePublishedResults(
     session.id,
     [
@@ -398,12 +394,12 @@ async function main() {
         actual_votes_at_publish: 23,
       },
     ],
-    admin.id
+    adminId
   );
   const actualAfterOverride = await adapter.getActualVoteTotals(session.id);
   const actualMap2 = new Map(actualAfterOverride.map((t) => [t.contestant_id, t.actual_votes]));
-  assert.equal(actualMap2.get(c1.id), 23, "Actual votes must remain intact after override");
-  assert.equal(actualMap2.get(c2.id), 13, "Actual votes must remain intact after override");
+  assert.equal(actualMap2.get(c1.id), 23);
+  assert.equal(actualMap2.get(c2.id), 13);
   await assert.rejects(() =>
     adapter.replacePublishedResults(
       session.id,
@@ -425,42 +421,43 @@ async function main() {
           override_reason: null,
         },
       ],
-      admin.id
+      adminId
     )
   );
   logPass("Actual vs Official results strictly separated & duplicate official ranks blocked");
 
-  // 16. IP hash retention purge (simulate aged ballot via controlled flag in fixture, then call RPC directly)
-  await db.transaction(async (tx) => {
-    await tx.query("SELECT set_config('gfd.allow_ip_purge', 'true', true)");
-    await tx.query(
-      "UPDATE ballots SET ip_expires_at = NOW() - INTERVAL '1 hour' WHERE session_id = $1",
-      [session.id]
-    );
-  });
+  // 14. IP hash retention purge
+  const ballotsSnap = await db
+    .collection("voting_sessions")
+    .doc(session.id)
+    .collection("ballots")
+    .get();
+  const pastIso = new Date(Date.now() - 3600 * 1000).toISOString();
+  for (const doc of ballotsSnap.docs) {
+    await doc.ref.update({ ip_expires_at: pastIso });
+  }
   const purgeRes = await adapter.purgeExpiredIpHashes();
   assert.ok(Number(purgeRes.ballotsPurged) > 0);
-  const countRemainingIps = await db.query(
-    "SELECT COUNT(*)::INT AS c FROM ballots WHERE session_id = $1 AND ip_hash IS NOT NULL",
-    [session.id]
-  );
-  assert.equal((countRemainingIps.rows[0] as { c: number }).c, 0);
-  logPass("Expired IP hash retention purge nulls ip_hash without breaking ballot immutability");
+  const remaining = (
+    await db.collection("voting_sessions").doc(session.id).collection("ballots").get()
+  ).docs.filter((d) => d.data()?.ip_hash !== null).length;
+  assert.equal(remaining, 0);
+  logPass("Expired IP hash retention purge nulls ip_hash cleanly");
 
-  // 17. Rate limiter RPC
+  // 15. Atomic Firestore rate limiter
   const rl1 = await adapter.checkRateLimit("test-bucket", 2, 60);
   const rl2 = await adapter.checkRateLimit("test-bucket", 2, 60);
   const rl3 = await adapter.checkRateLimit("test-bucket", 2, 60);
   assert.equal(rl1.allowed, true);
   assert.equal(rl2.allowed, true);
   assert.equal(rl3.allowed, false);
-  logPass("Atomic PostgreSQL rate limiter enforces request caps");
+  logPass("Atomic Firestore transaction rate limiter enforces request caps");
 
-  // 18. Reset voting session RPC preserves immutable audit trail
+  // 16. Reset voting session clears all subcollections (including device_locks) & logs audit
   const resetRes = await adapter.resetVotingSession(
     session.id,
-    admin.id,
-    admin.email,
+    adminId,
+    admin!.email,
     "Pre-event rehearsal reset",
     hashIpAddress(SECRET, "127.0.0.1")
   );
@@ -470,11 +467,17 @@ async function main() {
   assert.equal(sessionAfterReset.status, "draft");
   assert.equal(sessionAfterReset.results_status, "hidden");
   assert.equal(sessionAfterReset.has_ever_started, false);
+  const locksAfterReset = await db
+    .collection("voting_sessions")
+    .doc(session.id)
+    .collection("device_locks")
+    .get();
+  assert.equal(locksAfterReset.size, 0);
   const logs = await adapter.listAuditLogs(20);
   assert.ok(logs.some((l) => l.action === "session.reset"));
-  logPass("Reset voting session clears ballots cleanly & writes immutable audit log");
+  logPass("Reset voting session clears ballots/votes/device_locks & writes immutable audit log");
 
-  console.log("\nALL 18+ CHECKS PASSED SUCCESSFULLY!\n");
+  console.log("\nALL FIREBASE FIRESTORE & SECURITY CHECKS PASSED!\n");
 }
 
 main().catch((err) => {

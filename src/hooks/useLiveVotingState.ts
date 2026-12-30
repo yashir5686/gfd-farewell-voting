@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
+import { getFirebaseClientRealtime } from "@/lib/firebase/client";
 import type { PublicStateResponse } from "@/lib/types";
 import {
   clearStoredReceipt,
@@ -18,7 +19,10 @@ export function useLiveVotingState() {
   const [remainingMs, setRemainingMs] = useState<number>(0);
   const [deviceToken, setDeviceToken] = useState<string>("");
   const [fingerprint, setFingerprint] = useState<string>("");
-  const [localReceipt, setLocalReceipt] = useState<{ receiptCode: string; submittedAt: string } | null>(null);
+  const [localReceipt, setLocalReceipt] = useState<{
+    receiptCode: string;
+    submittedAt: string;
+  } | null>(null);
 
   const clockOffsetRef = useRef<number>(0);
   const endsAtMsRef = useRef<number | null>(null);
@@ -64,7 +68,6 @@ export function useLiveVotingState() {
             submittedAt: data.voter.submittedAt || "",
           });
         } else {
-          // If server says not voted (e.g., admin reset session), clear stale local receipt
           const storedRec = await getStoredReceipt(data.session.id);
           if (storedRec && data.session.status === "draft") {
             await clearStoredReceipt();
@@ -85,7 +88,6 @@ export function useLiveVotingState() {
       setState(data);
       setError(null);
 
-      // Register browser fingerprint signal once per page load
       if (data.configured && !identifiedRef.current) {
         identifiedRef.current = true;
         const fp = await computeBrowserFingerprint();
@@ -139,7 +141,7 @@ export function useLiveVotingState() {
     }
   }, []);
 
-  // Initial fetch + polling fallback + wake refetch
+  // Initial fetch + polling fallback + mobile wake refetch
   useEffect(() => {
     const initial = window.setTimeout(() => {
       void fetchState();
@@ -183,43 +185,41 @@ export function useLiveVotingState() {
     return () => window.clearInterval(tick);
   }, [fetchState]);
 
-  // Optional Supabase Realtime subscription for sub-second push across all mobile devices
+  // Firestore Realtime onSnapshot subscription for instant push across all devices
   const rtEnabled = state?.realtime?.enabled;
-  const rtUrl = state?.realtime?.supabaseUrl;
-  const rtAnon = state?.realtime?.supabaseAnonKey;
+  const rtFirebase = state?.realtime?.firebase;
+  const rtProjectId = rtFirebase?.projectId;
 
   useEffect(() => {
-    if (!rtEnabled || !rtUrl || !rtAnon) return;
-    const supabase = createClient(rtUrl, rtAnon);
-    const channel = supabase
-      .channel("gfd-live-voting")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "voting_sessions" },
-        () => {
-          void fetchState();
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "contestants" },
-        () => {
-          void fetchState();
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "event_settings" },
-        () => {
-          void fetchState();
-        }
-      )
-      .subscribe();
+    if (!rtEnabled || !rtFirebase || !rtProjectId) return;
+    try {
+      const db = getFirebaseClientRealtime(rtFirebase);
+      const unsubSession = onSnapshot(
+        doc(db, "voting_sessions", "current"),
+        () => void fetchState(),
+        () => undefined
+      );
+      const unsubSettings = onSnapshot(
+        doc(db, "event_settings", "default"),
+        () => void fetchState(),
+        () => undefined
+      );
+      const unsubContestants = onSnapshot(
+        query(collection(db, "contestants"), where("is_active", "==", true)),
+        () => void fetchState(),
+        () => undefined
+      );
 
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [rtEnabled, rtUrl, rtAnon, fetchState]);
+      return () => {
+        unsubSession();
+        unsubSettings();
+        unsubContestants();
+      };
+    } catch {
+      return undefined;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rtEnabled, rtProjectId, fetchState]);
 
   const markVotedLocally = useCallback((receiptCode: string, submittedAt: string) => {
     setLocalReceipt({ receiptCode, submittedAt });

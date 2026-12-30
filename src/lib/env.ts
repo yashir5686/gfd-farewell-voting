@@ -1,17 +1,15 @@
 import crypto from "crypto";
 
-export type BackendMode = "supabase" | "local_pg" | "unconfigured";
+export type BackendMode = "firebase" | "unconfigured";
 
 let cachedDevSecrets: {
   voterCookie: string;
   ipHash: string;
   deviceToken: string;
-  localSession: string;
 } | null = null;
 
 function getProcessLocalDevSecrets() {
   if (!cachedDevSecrets) {
-    // Deterministic per local data dir or random ephemeral for non-production testing
     const seed = process.cwd() + "|gfd-local-dev-only";
     const derive = (label: string) =>
       crypto.createHash("sha256").update(`${seed}|${label}`).digest("hex");
@@ -19,57 +17,114 @@ function getProcessLocalDevSecrets() {
       voterCookie: derive("voter-cookie"),
       ipHash: derive("ip-hash"),
       deviceToken: derive("device-token"),
-      localSession: derive("local-session"),
     };
   }
   return cachedDevSecrets;
 }
 
-export function getBackendMode(): BackendMode {
-  const hasSupabaseUrl = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL?.trim());
-  const hasSupabaseAnon = Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim());
-  const hasSupabaseService = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
-
-  if (hasSupabaseUrl && hasSupabaseAnon && hasSupabaseService) {
-    return "supabase";
-  }
-
-  // Never permit local embedded PGlite on serverless Vercel deployments
-  if (process.env.ENABLE_LOCAL_PG === "true" && !process.env.VERCEL) {
-    return "local_pg";
-  }
-
-  return "unconfigured";
+export function isFirebaseEmulatorMode(): boolean {
+  return Boolean(
+    process.env.FIRESTORE_EMULATOR_HOST?.trim() ||
+      process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === "true"
+  );
 }
 
-export function getSupabaseConfig() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+export function getFirebaseClientConfig() {
+  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim() || "";
+  const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN?.trim() || "";
+  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() || "";
+  const storageBucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET?.trim() || "";
+  const messagingSenderId = process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID?.trim() || "";
+  const appId = process.env.NEXT_PUBLIC_FIREBASE_APP_ID?.trim() || "";
 
-  if (!url || !anonKey || !serviceRoleKey) {
-    throw new Error(
-      "Supabase environment variables are missing. Set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY."
-    );
+  if (!apiKey || !projectId || !appId) {
+    return null;
   }
 
   return {
-    url,
-    anonKey,
-    serviceRoleKey,
-    contestantBucket: process.env.SUPABASE_CONTESTANT_BUCKET?.trim() || "contestant-photos",
-    brandBucket: process.env.SUPABASE_BRAND_BUCKET?.trim() || "brand-assets",
+    apiKey,
+    authDomain: authDomain || `${projectId}.firebaseapp.com`,
+    projectId,
+    storageBucket: storageBucket || `${projectId}.firebasestorage.app`,
+    messagingSenderId,
+    appId,
+    useEmulator: isFirebaseEmulatorMode(),
   };
 }
 
+export function getFirebaseAdminConfig() {
+  const base64Json = process.env.FIREBASE_SERVICE_ACCOUNT_KEY_BASE64?.trim();
+  if (base64Json) {
+    try {
+      const parsed = JSON.parse(Buffer.from(base64Json, "base64").toString("utf8")) as {
+        project_id?: string;
+        client_email?: string;
+        private_key?: string;
+      };
+      if (parsed.project_id && parsed.client_email && parsed.private_key) {
+        return {
+          projectId: parsed.project_id,
+          clientEmail: parsed.client_email,
+          privateKey: parsed.private_key.replace(/\\n/g, "\n"),
+          storageBucket:
+            process.env.FIREBASE_STORAGE_BUCKET?.trim() ||
+            process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET?.trim() ||
+            `${parsed.project_id}.firebasestorage.app`,
+          usingServiceAccount: true,
+        };
+      }
+    } catch {
+      // Fall through to individual vars
+    }
+  }
+
+  const projectId =
+    process.env.FIREBASE_PROJECT_ID?.trim() ||
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() ||
+    "";
+  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim() || "";
+  const privateKeyRaw = process.env.FIREBASE_PRIVATE_KEY?.trim() || "";
+  const storageBucket =
+    process.env.FIREBASE_STORAGE_BUCKET?.trim() ||
+    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET?.trim() ||
+    (projectId ? `${projectId}.firebasestorage.app` : "");
+
+  if (projectId && isFirebaseEmulatorMode()) {
+    return {
+      projectId,
+      clientEmail: clientEmail || "",
+      privateKey: "",
+      storageBucket,
+      usingServiceAccount: false,
+    };
+  }
+
+  if (!projectId || !clientEmail || !privateKeyRaw) {
+    return null;
+  }
+
+  return {
+    projectId,
+    clientEmail,
+    privateKey: privateKeyRaw.replace(/\\n/g, "\n"),
+    storageBucket,
+    usingServiceAccount: true,
+  };
+}
+
+export function getBackendMode(): BackendMode {
+  return getFirebaseAdminConfig() ? "firebase" : "unconfigured";
+}
+
 export function getSecuritySecrets() {
-  const mode = getBackendMode();
-  const isStrictProd = mode === "supabase" && process.env.NODE_ENV === "production";
+  const isStrictProd =
+    getBackendMode() === "firebase" &&
+    process.env.NODE_ENV === "production" &&
+    !isFirebaseEmulatorMode();
 
   const voterCookie = process.env.VOTER_COOKIE_SECRET?.trim();
   const ipHash = process.env.IP_HASH_SECRET?.trim();
   const deviceToken = process.env.DEVICE_TOKEN_SECRET?.trim();
-  const localSession = process.env.LOCAL_SESSION_SECRET?.trim();
 
   if (isStrictProd && (!voterCookie || !ipHash || !deviceToken)) {
     throw new Error(
@@ -82,7 +137,6 @@ export function getSecuritySecrets() {
     voterCookie: voterCookie || fallback.voterCookie,
     ipHash: ipHash || fallback.ipHash,
     deviceToken: deviceToken || fallback.deviceToken,
-    localSession: localSession || fallback.localSession,
   };
 }
 
@@ -108,12 +162,4 @@ export function getPublicSiteUrl(fallbackOrigin?: string, dbOverride?: string | 
   } catch {
     return "http://localhost:3000";
   }
-}
-
-export function getLocalAdminConfig() {
-  return {
-    email: (process.env.LOCAL_ADMIN_EMAIL?.trim() || "admin@ghorifashion.local").toLowerCase(),
-    password: process.env.LOCAL_ADMIN_PASSWORD || "",
-    fullName: process.env.LOCAL_ADMIN_NAME?.trim() || "GFD Event Administrator",
-  };
 }

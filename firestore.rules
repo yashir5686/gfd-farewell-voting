@@ -1,0 +1,54 @@
+rules_version = '2';
+
+// ==============================================================================
+// Ghori Fashion Designer (GFD) — Cloud Firestore Security Rules
+// All writes (votes, contestants, sessions, official results, audit logs) run
+// strictly through server-side Next.js API routes using Firebase Admin SDK.
+// Client browsers may ONLY read non-sensitive public state for real-time sync.
+// ==============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Public branding & welcome message (no secrets)
+    match /event_settings/default {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Current voting session status & server-controlled timer timestamps
+    // (Contains NO vote counts, NO voter data, and NO unpublished results)
+    match /voting_sessions/current {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Only active contestants are publicly readable
+    match /contestants/{contestantId} {
+      allow read: if resource.data.is_active == true;
+      allow write: if false;
+    }
+
+    // Strictly lock down all private voting, voter, admin, results & audit data
+    match /voting_sessions/{sessionId}/{subcollection=**} {
+      allow read, write: if false;
+    }
+
+    match /admin_users/{uid} {
+      allow read, write: if false;
+    }
+
+    match /rate_limits/{bucketKey} {
+      allow read, write: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow read, write: if false;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

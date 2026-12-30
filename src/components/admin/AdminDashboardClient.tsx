@@ -32,7 +32,7 @@ import { AdminBrandQrTab } from "./AdminBrandQrTab";
 type TabId = "overview" | "contestants" | "voting" | "results" | "audit" | "qr";
 
 interface OverviewPayload {
-  mode: "supabase" | "local_pg";
+  mode: "firebase";
   admin: AdminUser;
   serverNow: string;
   serverNowMs: number;
@@ -227,14 +227,6 @@ export function AdminDashboardClient({ initialAdmin }: { initialAdmin: AdminUser
         </div>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-10 max-w-6xl w-full mx-auto space-y-6">
-          {overview?.mode === "local_pg" && (
-            <div className="rounded-2xl bg-amber-warn/[0.08] ring-1 ring-amber-warn/35 px-4 py-3 text-xs text-amber-warn">
-              <strong>Local PostgreSQL (PGlite) Dev Mode:</strong> Running against the exact{" "}
-              <code className="font-mono">supabase/migrations/0001_initial_schema.sql</code>{" "}
-              schema locally. Configure Supabase environment variables before deploying live.
-            </div>
-          )}
-
           {loading || !overview ? (
             <div className="py-28 flex flex-col items-center gap-3 text-stone">
               <Loader2 className="h-6 w-6 animate-spin text-gold" />

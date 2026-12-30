@@ -37,6 +37,7 @@ export function BrandLogo({
             src={logoUrl!}
             alt={`${brandName} logo`}
             className="h-full w-full object-contain rounded-full"
+            referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
           />
         ) : (

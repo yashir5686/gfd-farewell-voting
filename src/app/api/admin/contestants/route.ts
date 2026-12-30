@@ -53,7 +53,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (!isSafeAssetUrl(parsed.data.photo_url)) {
-      return NextResponse.json({ error: "Invalid photo URL." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Photo URL must start with https://, http://, or /." },
+        { status: 400 }
+      );
     }
 
     const db = await getDb();

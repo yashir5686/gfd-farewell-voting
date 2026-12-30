@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Loader2, QrCode, Upload } from "lucide-react";
+import { Download, Link2, Loader2, QrCode } from "lucide-react";
 import type { EventSettings } from "@/lib/types";
 import { BrandLogo } from "@/components/BrandLogo";
 import { BrandButton } from "@/components/BrandButton";
@@ -14,14 +14,12 @@ export function AdminBrandQrTab({ onDataChanged }: AdminBrandQrTabProps) {
   const [brandName, setBrandName] = useState("Ghori Fashion Designer");
   const [eventTitle, setEventTitle] = useState("Farewell Event & Fashion Show");
   const [welcomeMessage, setWelcomeMessage] = useState("");
-  const [logoUrl, setLogoUrl] = useState<string | null>(null);
-  const [logoStoragePath, setLogoStoragePath] = useState<string | null>(null);
+  const [logoUrl, setLogoUrl] = useState("");
   const [publicBaseUrl, setPublicBaseUrl] = useState("");
   const [resolvedUrl, setResolvedUrl] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [posterBusy, setPosterBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -33,46 +31,28 @@ export function AdminBrandQrTab({ onDataChanged }: AdminBrandQrTabProps) {
         setBrandName(d.settings.brand_name);
         setEventTitle(d.settings.event_title);
         setWelcomeMessage(d.settings.welcome_message);
-        setLogoUrl(d.settings.logo_url);
-        setLogoStoragePath(d.settings.logo_storage_path);
+        setLogoUrl(d.settings.logo_url || "");
         setPublicBaseUrl(d.settings.public_base_url || "");
         setResolvedUrl(d.resolvedPublicUrl);
       })
       .finally(() => setLoading(false));
   }, []);
 
-  const handleUploadLogo = async (file: File | null) => {
-    if (!file) return;
-    setUploading(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("purpose", "logo");
-      const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        url?: string;
-        storagePath?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.ok || !data.url) throw new Error(data.error || "Logo upload failed.");
-      setLogoUrl(data.url);
-      setLogoStoragePath(data.storagePath || null);
-      setNotice("Logo uploaded. Click Save Settings to apply it across the website.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed.");
-    } finally {
-      setUploading(false);
-    }
-  };
-
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setError(null);
     setNotice(null);
+    const trimmedLogo = logoUrl.trim();
+    if (
+      trimmedLogo &&
+      !/^https?:\/\//i.test(trimmedLogo) &&
+      !(trimmedLogo.startsWith("/") && !trimmedLogo.startsWith("//"))
+    ) {
+      setError("Logo URL must start with https://, http://, or /.");
+      setSaving(false);
+      return;
+    }
     try {
       const res = await fetch("/api/admin/settings", {
         method: "PATCH",
@@ -81,8 +61,8 @@ export function AdminBrandQrTab({ onDataChanged }: AdminBrandQrTabProps) {
           brand_name: brandName,
           event_title: eventTitle,
           welcome_message: welcomeMessage,
-          logo_url: logoUrl,
-          logo_storage_path: logoStoragePath,
+          logo_url: trimmedLogo || null,
+          logo_storage_path: null,
           public_base_url: publicBaseUrl.trim() || null,
         }),
       });
@@ -228,25 +208,44 @@ export function AdminBrandQrTab({ onDataChanged }: AdminBrandQrTabProps) {
           <div className="gfd-bezel-inner p-6 space-y-5">
             <h3 className="font-serif text-2xl text-ivory">GFD Logo &amp; Event Details</h3>
 
-            <div className="flex flex-wrap items-center gap-4">
-              <BrandLogo logoUrl={logoUrl} brandName={brandName} size="lg" showWordmark={false} />
-              <div className="space-y-2">
-                <label className="inline-flex items-center gap-2 rounded-full bg-gold/15 ring-1 ring-gold/40 px-4 py-2 text-xs text-gold-light hover:bg-gold/25 cursor-pointer">
-                  {uploading ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Upload className="h-3.5 w-3.5" />
-                  )}
-                  {uploading ? "Uploading..." : "Upload GFD Logo"}
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                    className="hidden"
-                    onChange={(e) => void handleUploadLogo(e.target.files?.[0] || null)}
-                  />
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+              <BrandLogo
+                logoUrl={logoUrl.trim() || null}
+                brandName={brandName}
+                size="lg"
+                showWordmark={false}
+              />
+              <div className="space-y-1.5 flex-1 min-w-0">
+                <label
+                  htmlFor="brand-logo-url"
+                  className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-stone"
+                >
+                  <Link2 className="h-3.5 w-3.5 text-gold" />
+                  GFD Logo Image Web URL (optional)
                 </label>
+                <div className="flex gap-2">
+                  <input
+                    id="brand-logo-url"
+                    type="url"
+                    value={logoUrl}
+                    onChange={(e) => setLogoUrl(e.target.value)}
+                    placeholder="https://example.com/gfd-logo.png"
+                    className="w-full rounded-xl bg-velvet px-3.5 py-2.5 text-xs font-mono text-ivory ring-1 ring-white/10 focus:ring-gold/50 focus:outline-none"
+                  />
+                  {logoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setLogoUrl("")}
+                      className="rounded-xl bg-white/[0.05] px-3 text-[10px] uppercase tracking-[0.14em] text-stone hover:text-ivory cursor-pointer shrink-0"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
                 <p className="text-[11px] text-stone-dim">
-                  PNG, JPEG, WebP, or safe SVG. Updates landing, voting &amp; results pages.
+                  Paste a direct public logo image link (or drop{" "}
+                  <code className="text-gold-light">public/logo.png</code> and use{" "}
+                  <code className="text-gold-light">/logo.png</code>). Click Save Branding to apply.
                 </p>
               </div>
             </div>
